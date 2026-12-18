@@ -86,7 +86,7 @@ export function HalftoneSlider({ label, mode, shape, value, max = 100, unit = '%
   }, [value, mode, shape])
 
   return (
-    <div className={`hairline bg-well group h-[47px] shrink-0 overflow-hidden rounded-lg has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-white md:h-auto md:min-h-[50px] short:min-h-[42px] ${className}`}>
+    <div className={`hairline bg-well group h-[47px] shrink-0 overflow-hidden rounded-lg has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-white md:h-auto md:min-h-[49px] short:min-h-[38px] ${className}`}>
       <canvas ref={canvas} aria-hidden className="absolute inset-0 size-full" />
       <div ref={handle} aria-hidden className="absolute inset-y-2 w-0.5 -translate-x-1/2 rounded-full bg-white/45 transition-colors group-hover:bg-white group-active:bg-white" />
       <div className="pointer-events-none absolute inset-0 flex items-center justify-between px-4">

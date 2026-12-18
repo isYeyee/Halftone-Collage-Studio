@@ -13,7 +13,7 @@ export function Segmented<T extends string>({ label, options, value, onChange }:
     <div
       role="radiogroup"
       aria-label={label}
-      className="hairline bg-well relative grid h-[47px] gap-2 rounded-lg p-2 md:h-12 short:h-11"
+      className="hairline bg-well relative grid gap-2 rounded-lg p-2"
       style={{ gridTemplateColumns: `repeat(${n}, 1fr)` }}
     >
       <div
@@ -22,7 +22,7 @@ export function Segmented<T extends string>({ label, options, value, onChange }:
         style={{ width: `calc((100% - 16px - ${(n - 1) * 8}px) / ${n})`, transform: `translateX(calc(${index} * (100% + 8px)))` }}
       />
       {options.map((o) => (
-        <button key={o.value} role="radio" aria-checked={o.value === value} onClick={() => onChange(o.value)} className="relative rounded-md">
+        <button key={o.value} role="radio" aria-checked={o.value === value} onClick={() => onChange(o.value)} className="relative rounded-md py-2 leading-[15px] md:leading-5">
           {o.label}
         </button>
       ))}
