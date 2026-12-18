@@ -1,6 +1,6 @@
 ### 1. Project Overview & Hosting Requirement
 
-**Halftone Collage Studio** is a public, responsive, real-time web workbench that transforms 4–7 neighborhood photos and a location name into print-inspired halftone collage posters (`With Background` and `Transparent` PNG exports).
+**Halftone Collage Studio** is a public, responsive, real-time web workbench built directly on top of the upstream Claude Code Skill repository isYeyee/halftone-collage-skill. It ports the Skill's visual system, cutout/composition rules, and rendering logic into a browser-based interactive studio that transforms 4–7 neighborhood photos and a location name into print-inspired halftone collage posters (`With Background` and `Transparent` PNG exports).
 
 - **Self-Hosted Static Codebase (No Platform Lock-In):** Build as a clean, standard static web application (**Vite + React + TypeScript + Tailwind CSS**). Local development uses `npm run dev` for preview and testing; `npm run build` must output pure static HTML/CSS/JS files in `dist/` that can be deployed to any custom domain, GitHub Pages, Vercel, or Cloudflare Pages—**never rely on Claude-hosted domains or proprietary hosting runtimes**.
 - **Zero-Backend / 100% Client-Side V1:** All AI cutout segmentation and canvas rendering run directly in the browser with zero server or paid API dependencies.
@@ -27,7 +27,8 @@
 │   ├── desktop-main.png
 │   ├── desktop-upload-hover.png
 │   ├── phone-main.png
-│   └── phone-adjust.png
+│   ├── phone-adjust.png
+│   └── phone-upload.png
 └── src/
     ├── engine/
     │   ├── cutout.ts                # Client-side AI subject cutout + in-memory cache
