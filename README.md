@@ -15,7 +15,15 @@ npm run dev
 
 ## Deploy
 
-Upload `dist/` to any static host. All URLs are relative, so a domain root and a sub-path both work.
+### GitHub Pages
+
+`.github/workflows/deploy.yml` builds and publishes the site on every push to `main`. One-time setup: in the repository's **Settings → Pages**, set **Source** to **GitHub Actions**. On GitHub's free plan the repository must be public.
+
+To use a custom domain, enter it under **Settings → Pages → Custom domain** and point your DNS at GitHub. Nothing in the code changes: all URLs are relative, so the same build works under `/Halftone-Collage-Studio/` and at a domain root.
+
+### Other hosts
+
+Upload `dist/` to any static host.
 
 For faster cutouts, send these two headers with every response:
 
@@ -24,7 +32,11 @@ Cross-Origin-Opener-Policy: same-origin
 Cross-Origin-Embedder-Policy: require-corp
 ```
 
-They let the cutout model use several CPU threads. `public/_headers` already sets them on Cloudflare Pages and Netlify. On Vercel, add them in `vercel.json`. GitHub Pages cannot set headers: the app still works there, but on one thread and at a smaller input size, so cutouts are slower and can miss some shop signs.
+They let the cutout model use several CPU threads. `public/_headers` already sets them on Cloudflare Pages and Netlify. On Vercel, add them in `vercel.json`.
+
+GitHub Pages cannot send headers, so there `public/sw.js`, a small service worker, adds them in the browser. This reloads the page once on a visitor's first visit. Where service workers are unavailable (some private windows), the app runs on one thread at a smaller input size: slower, and it can miss some shop signs.
+
+With these headers on, the browser blocks scripts and images from other sites unless they opt in. Keep that in mind before adding analytics or embeds.
 
 The first upload downloads about 48 MB (model and runtime), which the browser then caches.
 

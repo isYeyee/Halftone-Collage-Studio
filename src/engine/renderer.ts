@@ -10,7 +10,7 @@ import { BRAND_OVERLAY } from '../presets/colors'
 import { clamp, fillPoly, type Mat } from './geometry'
 import { BLUR, COMPOSITE, DEFAULT_PARAMS, dotPitch, PRESENT, PROBE, SMEAR, TITLE, toneCurve, VERT } from './halftone'
 import { compose, lookup, type Composition } from './layout'
-import { withPpi } from './png'
+import { encodePng } from './png'
 import type { Cutout, Layout, Photo, Placement, Pt, Ratio, RenderParams } from './types'
 import { quadToUnit, textSprite } from './typography'
 import { fitWash, type WashAsset, type WashPlacement } from './wash'
@@ -227,11 +227,7 @@ export class PosterRenderer {
       const a = px[i + 3]
       if (a > 0 && a < 255) for (let k = 0; k < 3; k++) px[i + k] = Math.min(255, Math.round((px[i + k] * 255) / a))
     }
-    const { c, ctx } = canvas2d(w, h)
-    ctx.putImageData(new ImageData(px, w, h), 0, 0)
-    const blob = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/png'))
-    if (!blob) throw new Error('The browser could not encode the PNG')
-    return withPpi(blob, EXPORT_PPI)
+    return encodePng(px, w, h, EXPORT_PPI)
   }
 
   // ---------------------------------------------------------------- passes

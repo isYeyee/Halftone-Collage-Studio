@@ -31,7 +31,9 @@ function pruneUnusedAssets(): Plugin {
 const isolation = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' }
 
 export default defineConfig({
-  base: './', // relative URLs: works on a custom domain root or any sub-path
+  // Relative on purpose: the same build works at isyeyee.github.io/Halftone-Collage-Studio/ and at the
+  // root of a custom domain, so adding a CNAME later needs no change here and no rebuild.
+  base: './',
   plugins: [react(), tailwindcss(), pruneUnusedAssets()],
   worker: { format: 'es' },
   // Serve the ONNX runtime as is; pre-bundling it on first use would reload the page mid-upload.
