@@ -15,11 +15,13 @@ interface Props {
   progress: number | null
   location: string
   onCreate: (photos: UploadedPhoto[], location: string) => Promise<boolean>
+  /** A photo left the upload grid. */
+  onDiscard: (p: UploadedPhoto) => void
   onError: (m: string) => void
 }
 
 /** The fixed 1:1 preview square, the upload overlay and the loading animation. */
-export function Stage({ rendererRef, washes, scene, params, progress, location, onCreate, onError }: Props) {
+export function Stage({ rendererRef, washes, scene, params, progress, location, onCreate, onDiscard, onError }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const root = useRef<HTMLDivElement>(null)
   const held = useRef(false)
@@ -102,6 +104,7 @@ export function Stage({ rendererRef, washes, scene, params, progress, location, 
           location={draftName}
           setLocation={setDraftName}
           onHold={hold}
+          onDiscard={onDiscard}
           onError={onError}
           onClose={() => setOpen(false)}
           onConfirm={async () => {

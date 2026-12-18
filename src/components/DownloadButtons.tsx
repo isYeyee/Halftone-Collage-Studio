@@ -10,8 +10,10 @@ export function DownloadButtons({ disabled, onDownload }: { disabled: boolean; o
   return (
     <section
       aria-label="Download"
-      className="grid grid-cols-2 gap-4 max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:bg-linear-to-t max-md:from-[#1b1b1b] max-md:via-[#1b1b1b]/85 max-md:via-75% max-md:to-transparent max-md:px-4 max-md:pt-6 max-md:pb-[max(16px,env(safe-area-inset-bottom))] md:gap-12"
+      className="grid grid-cols-2 gap-4 max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:bg-linear-to-t max-md:from-[#1b1b1b] max-md:to-[#1b1b1b]/85 max-md:px-4 max-md:pb-[max(16px,env(safe-area-inset-bottom))] md:gap-12"
     >
+      {/* Fades the controls out above the buttons; they can still be touched through it. */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-full h-6 bg-linear-to-t from-[#1b1b1b]/85 to-transparent md:hidden" />
       {KINDS.map(({ kind, label }) => (
         <button
           key={kind}

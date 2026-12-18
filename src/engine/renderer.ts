@@ -5,7 +5,12 @@
  *             upload it, fit the wash, draw the title.
  * draw()      sliders or ink changed: GPU passes only, so edits are instant.
  * export()    same shaders at 2× supersampling, then a PNG at the ratio's full resolution.
+ *
+ * On phones the preview and its layers are half size and no sprites are kept; the full-size layers
+ * exist only while export() runs.
  */
+import { LAYER_SCALE, LITE, PHONE, PREVIEW_MAX, PREVIEW_SCALE } from '../device'
+import { freeCanvas } from '../photos'
 import { BRAND_OVERLAY } from '../presets/colors'
 import { clamp, fillPoly, type Mat } from './geometry'
 import { BLUR, COMPOSITE, DEFAULT_PARAMS, dotPitch, PRESENT, PROBE, SMEAR, TITLE, toneCurve, VERT } from './halftone'
@@ -17,10 +22,9 @@ import { fitWash, type WashAsset, type WashPlacement } from './wash'
 import { apply, bbox } from './geometry'
 
 export const EXPORT_PPI = 144
-const ASSEMBLY_SCALE = 1.5
-const PREVIEW_SCALE = 1.5
 const EXPORT_SCALE = 2
 const MAX_SPRITE = 1500
+const PAUSED = 'The browser paused the graphics to save memory. Wait a moment and try again.'
 
 export interface Scene {
   layout: Layout
@@ -137,14 +141,27 @@ export class PosterRenderer {
 
   setScene(scene: Scene) {
     this.scene = scene
+    if (this.gl.isContextLost()) return // onRestored draws it
     const cuts = lookup(scene.cutouts)
     const comp = compose(scene.layout, cuts, scene.ratio)
     this.comp = comp
+    for (const [key, s] of this.sprites) if (!cuts.has(key.split('|')[0])) (freeCanvas(s.canvas), this.sprites.delete(key))
+
+    const asset = this.washes[scene.layout.wash.asset % this.washes.length]
+    this.washFit = fitWash(asset, scene.layout.wash, comp.collageBox, this.coarseMask(comp))
+    this.upload('wash', asset.bitmap)
+    this.buildLayers('preview', LAYER_SCALE, Math.min(1, LAYER_SCALE))
+    this.draw()
+  }
+
+  /** Collage, title and overlay textures for one output: `size` × poster size, the title at `titleSize`. */
+  private buildLayers(name: 'preview' | 'export', size: number, titleSize: number) {
+    const scene = this.scene!
+    const comp = this.comp!
     const photos = new Map(scene.photos.map((p) => [p.id, p]))
-    for (const key of this.sprites.keys()) if (!cuts.has(key.split('|')[0])) this.sprites.delete(key)
 
     // 2. Cutout assembly
-    const S = ASSEMBLY_SCALE
+    const S = size
     const { c, ctx } = canvas2d(comp.width * S, comp.height * S)
     ctx.imageSmoothingQuality = 'high'
     ctx.save()
@@ -162,26 +179,23 @@ export class PosterRenderer {
       const m = matrix.map((v) => v * S) as Mat
       ctx.setTransform(m[0], m[1], m[2], m[3], m[4], m[5])
       ctx.drawImage(sp.canvas, sp.toPhoto.x, sp.toPhoto.y, sp.canvas.width * sp.toPhoto.k, sp.canvas.height * sp.toPhoto.k)
+      if (LITE) freeCanvas(sp.canvas)
     }
     ctx.restore()
-    this.upload('collage', c)
-
-    // 4. Wash
-    const asset = this.washes[scene.layout.wash.asset % this.washes.length]
-    this.washFit = fitWash(asset, scene.layout.wash, comp.collageBox, this.coarseMask(comp))
-    this.upload('wash', asset.bitmap)
+    this.upload(`collage-${name}`, c)
+    freeCanvas(c)
 
     // 5. Title
-    this.drawTitle(comp, scene.layout)
+    this.drawTitle(comp, scene.layout, `title-${name}`, titleSize)
 
     const overlay = BRAND_OVERLAY
     if (overlay) {
       const o = canvas2d(comp.width * S, comp.height * S)
       o.ctx.scale(S, S)
       overlay(o.ctx, { width: comp.width, height: comp.height, ink: this.params.ink })
-      this.upload('overlay', o.c)
+      this.upload(`overlay-${name}`, o.c)
+      freeCanvas(o.c)
     }
-    this.draw()
   }
 
   setParams(params: RenderParams) {
@@ -198,10 +212,10 @@ export class PosterRenderer {
   drawNow() {
     const { gl, comp } = this
     if (!comp || gl.isContextLost()) return
-    const art = this.render(PREVIEW_SCALE, 'preview')
+    const art = this.render(PREVIEW_SCALE, 'preview', 'preview')
     gl.bindTexture(gl.TEXTURE_2D, art.tex)
     gl.generateMipmap(gl.TEXTURE_2D)
-    const width = Math.min(comp.width * PREVIEW_SCALE, Math.max(320, Math.round((this.canvas.clientWidth || 540) * (devicePixelRatio || 1))))
+    const width = Math.min(comp.width * PREVIEW_SCALE, PREVIEW_MAX, Math.max(320, Math.round((this.canvas.clientWidth || 540) * (devicePixelRatio || 1))))
     const height = Math.round((width * comp.height) / comp.width)
     if (this.canvas.width !== width || this.canvas.height !== height) {
       this.canvas.width = width
@@ -213,8 +227,11 @@ export class PosterRenderer {
   async export(kind: ExportKind): Promise<Blob> {
     const { gl, comp } = this
     if (!comp) throw new Error('Nothing to export yet')
+    if (gl.isContextLost()) throw new Error(PAUSED)
     const { width: w, height: h } = comp
-    const art = this.render(EXPORT_SCALE, 'export')
+    const layers = PHONE ? 'export' : 'preview'
+    if (PHONE) this.buildLayers('export', 1, 1)
+    const art = this.render(EXPORT_SCALE, 'export', layers)
     const out = this.target('out', w, h)
     this.pass(PRESENT, out, w, h, { uTex: art.tex, uWhite: kind === 'background', uFlip: false })
     const px = new Uint8ClampedArray(w * h * 4)
@@ -223,6 +240,8 @@ export class PosterRenderer {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
     this.release('export')
     this.release('out')
+    if (PHONE) this.dropLayers('export')
+    if (gl.isContextLost()) throw new Error(PAUSED)
     for (let i = 0; i < px.length; i += 4) {
       const a = px[i + 3]
       if (a > 0 && a < 255) for (let k = 0; k < 3; k++) px[i + k] = Math.min(255, Math.round((px[i + k] * 255) / a))
@@ -232,11 +251,11 @@ export class PosterRenderer {
 
   // ---------------------------------------------------------------- passes
 
-  private render(scale: number, name: string): Target {
+  private render(scale: number, name: string, layers: 'preview' | 'export'): Target {
     const { gl, params } = this
     const comp = this.comp!
     const { width: w, height: h } = comp
-    const collage = this.textures.get('collage')!
+    const collage = this.textures.get(`collage-${layers}`)!
     const pitch = dotPitch(params.dotSize)
     const curve = toneCurve(params.contrast)
     const screen = (params.angle * Math.PI) / 180
@@ -277,9 +296,9 @@ export class PosterRenderer {
     this.pass(COMPOSITE, art, art.w, art.h, {
       ...shared,
       uWash: this.textures.get('wash')!,
-      uTitle: this.targets.get('title')!.tex,
-      uOverlay: this.textures.get('overlay') ?? collage,
-      uHasOverlay: this.textures.has('overlay'),
+      uTitle: this.targets.get(`title-${layers}`)!.tex,
+      uOverlay: this.textures.get(`overlay-${layers}`) ?? collage,
+      uHasOverlay: this.textures.has(`overlay-${layers}`),
       uSize: [w, h],
       uPitch: pitch,
       uTitlePitch: (4 * pitch) / dotPitch(DEFAULT_PARAMS.dotSize),
@@ -296,9 +315,10 @@ export class PosterRenderer {
     return art
   }
 
-  private drawTitle(comp: Composition, layout: Layout) {
+  private drawTitle(comp: Composition, layout: Layout, name: string, size: number) {
     const { gl } = this
-    const { width: w, height: h } = comp
+    const poster = [comp.width, comp.height]
+    const [w, h] = poster.map((v) => Math.round(v * size))
     const raw = this.target('title-raw', w, h)
     gl.bindFramebuffer(gl.FRAMEBUFFER, raw.fbo)
     gl.clearColor(0, 0, 0, 1)
@@ -307,17 +327,19 @@ export class PosterRenderer {
     gl.blendEquation(gl.MAX)
     layout.title.pieces.forEach((p, i) => {
       this.upload('text', textSprite(p.text).canvas)
-      this.pass(TITLE, raw, w, h, { uText: this.textures.get('text')!, uToUnit: quadToUnit(comp.titleQuads[i]), uSize: [w, h] })
+      this.pass(TITLE, raw, w, h, { uText: this.textures.get('text')!, uToUnit: quadToUnit(comp.titleQuads[i]), uSize: poster })
     })
     gl.blendEquation(gl.FUNC_ADD)
     gl.disable(gl.BLEND)
     const a = (layout.title.blurAngle * Math.PI) / 180
     const len = clamp(layout.title.blurLen, 15, 25)
-    const step = [(Math.cos(a) * len) / w, (-Math.sin(a) * len) / h]
+    const step = [(Math.cos(a) * len) / poster[0], (-Math.sin(a) * len) / poster[1]]
     const once = this.target('title-once', w, h)
-    const twice = this.target('title', w, h)
+    const twice = this.target(name, w, h)
     this.pass(SMEAR, once, w, h, { uTex: raw.tex, uStep: step, uMix: 1 })
     this.pass(SMEAR, twice, w, h, { uTex: once.tex, uStep: step.map((v) => v / 2), uMix: 0.3 })
+    this.release('title-raw')
+    this.release('title-once')
   }
 
   private coarseMask(comp: Composition) {
@@ -334,8 +356,10 @@ export class PosterRenderer {
 
   private sprite(cut: Cutout, photo: Photo, p: Placement): Sprite {
     const key = `${cut.id}|${p.gamma ?? ''}|${p.contrast ?? ''}`
-    let s = this.sprites.get(key)
-    if (!s) this.sprites.set(key, (s = makeSprite(cut, photo, p.gamma, p.contrast)))
+    const hit = this.sprites.get(key)
+    if (hit) return hit
+    const s = makeSprite(cut, photo, p.gamma, p.contrast)
+    if (!LITE) this.sprites.set(key, s)
     return s
   }
 
@@ -379,6 +403,14 @@ export class PosterRenderer {
     return t
   }
 
+  private dropLayers(name: string) {
+    this.release(`title-${name}`)
+    for (const key of [`collage-${name}`, `overlay-${name}`]) {
+      this.gl.deleteTexture(this.textures.get(key) ?? null)
+      this.textures.delete(key)
+    }
+  }
+
   private release(name: string) {
     const t = this.targets.get(name)
     if (!t) return
@@ -407,6 +439,7 @@ export class PosterRenderer {
 
   private pass(src: string, to: Target | null, w: number, h: number, uniforms: Record<string, WebGLTexture | ArrayLike<number> | number | boolean>) {
     const { gl } = this
+    if (gl.isContextLost()) return // can happen at any moment under memory pressure
     const { p, u } = this.program(src)
     gl.useProgram(p)
     let unit = 0
@@ -440,10 +473,15 @@ export class PosterRenderer {
     this.programs.forEach(({ p }) => this.gl.deleteProgram(p))
     this.textures.clear()
     this.programs.clear()
+    for (const s of this.sprites.values()) freeCanvas(s.canvas)
+    this.sprites.clear()
   }
   private onLost = (e: Event) => e.preventDefault()
   private onRestored = () => {
-    this.reset()
+    // The old handles died with the old context; deleting them would only raise errors.
+    this.targets.clear()
+    this.textures.clear()
+    this.programs.clear()
     if (this.scene) this.setScene(this.scene)
   }
 }

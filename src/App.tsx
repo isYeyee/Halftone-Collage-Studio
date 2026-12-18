@@ -3,7 +3,8 @@ import { AdjustPanel } from './components/AdjustPanel'
 import { DownloadButtons } from './components/DownloadButtons'
 import { Stage } from './components/Stage'
 import { TopBar } from './components/TopBar'
-import { extractCutouts } from './engine/cutout'
+import { CRASHES } from './device'
+import { extractCutouts, OfflineError } from './engine/cutout'
 import { DEFAULT_PARAMS } from './engine/halftone'
 import { generate } from './engine/layout'
 import type { ExportKind, PosterRenderer } from './engine/renderer'
@@ -32,7 +33,7 @@ export function App() {
   const [params, setParams] = useState<RenderParams>({ ...DEFAULT_PARAMS, ink: INKS[0].hex })
   const [progress, setProgress] = useState<number | null>(null)
   const [exporting, setExporting] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState(CRASHES ? 'The browser ran out of memory and reloaded the page. Add your photos again; this time it will use less.' : '')
   const renderer = useRef<PosterRenderer>(null)
 
   useEffect(() => {
@@ -47,6 +48,17 @@ export function App() {
     return () => void (live = false)
   }, [])
 
+  // Once the renderer has the new poster, free the photos only the old one used.
+  const inUse = useRef<Photo[]>([])
+  useEffect(() => {
+    if (!poster) return
+    for (const p of inUse.current) if (!poster.photos.includes(p)) p.bitmap.close()
+    inUse.current = poster.photos
+  }, [poster])
+  const discard = useCallback((p: Photo) => {
+    if (!inUse.current.includes(p)) p.bitmap.close()
+  }, [])
+
   const scene = useMemo(() => poster && { layout: poster.layout, ratio, cutouts: poster.cutouts, photos: poster.photos }, [poster, ratio])
 
   const create = useCallback(
@@ -54,13 +66,15 @@ export function App() {
       setError('')
       setProgress(0)
       try {
-        const cutouts = await extractCutouts(photos, setProgress)
+        const { cutouts, failed } = await extractCutouts(photos, setProgress)
         const layout = generate({ photoOrder: photos.map((p) => p.id), cutouts, location, ratio, seed: newSeed() })
         setPoster({ photos: [...photos], cutouts, location, layout })
+        if (failed) setError(`${failed === 1 ? 'One photo' : `${failed} photos`} could not be cut out, so the whole picture was used.`)
         await new Promise((r) => setTimeout(r, 700)) // let the logo finish filling
         return true
       } catch (e) {
-        setError(`Could not cut out the photos. ${message(e)}`)
+        console.error(e)
+        setError(e instanceof OfflineError ? 'Could not download the cutout model. Check your connection and tap Confirm again.' : `Could not make the poster. ${message(e)}`)
         return false
       } finally {
         setProgress(null)
@@ -82,7 +96,7 @@ export function App() {
       a.href = url
       a.download = `${slug(poster.location)}-${ratio.replace(':', 'x')}-${kind === 'background' ? 'white-bg' : 'transparent'}.png`
       a.click()
-      setTimeout(() => URL.revokeObjectURL(url), 10_000)
+      setTimeout(() => URL.revokeObjectURL(url), 30_000) // iOS asks before it saves
     } catch (e) {
       setError(`Could not export the poster. ${message(e)}`)
     } finally {
@@ -105,6 +119,7 @@ export function App() {
             progress={progress}
             location={poster?.location ?? ''}
             onCreate={create}
+            onDiscard={discard}
             onError={setError}
           />
           <AdjustPanel ratio={ratio} onRatio={setRatio} params={params} onParams={setParams} onShuffle={shuffle} disabled={busy} />

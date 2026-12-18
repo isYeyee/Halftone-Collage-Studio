@@ -24,6 +24,7 @@ function Thumb({ photo, index, onRemove }: { photo: UploadedPhoto; index: number
         {index === 0 && <span className="absolute bottom-1 left-1 rounded bg-black/65 px-1.5 py-0.5 text-[11px]">Hero</span>}
       </div>
       <button
+        type="button" // without it, removing a photo would submit the form
         onClick={onRemove}
         aria-label={`Remove photo ${index + 1}`}
         className="absolute top-1 right-1 grid size-6 place-items-center rounded-full bg-black/70 leading-none transition-colors before:absolute before:-inset-1.5 hover:bg-black"
@@ -43,12 +44,15 @@ interface Props {
   onClose: () => void
   /** Keeps the overlay open while a drag or the file picker is active. */
   onHold: (held: boolean) => void
+  onDiscard: (p: UploadedPhoto) => void
   onError: (m: string) => void
 }
 
-export function UploadOverlay({ photos, setPhotos, location, setLocation, onConfirm, onClose, onHold, onError }: Props) {
+const MAX_LOCATION = 40
+
+export function UploadOverlay({ photos, setPhotos, location, setLocation, onConfirm, onClose, onHold, onDiscard, onError }: Props) {
   const input = useRef<HTMLInputElement>(null)
-  const [reading, setReading] = useState(false)
+  const [reading, setReading] = useState('')
   const [hint, setHint] = useState('')
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
@@ -66,34 +70,47 @@ export function UploadOverlay({ photos, setPhotos, location, setLocation, onConf
 
   const add = async (files: File[]) => {
     onHold(false)
+    if (reading) return
     const images = files.filter((f) => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name))
     const take = images.slice(0, MAX_PHOTOS - photos.length)
     if (!take.length) return
-    setReading(true)
-    const results = await Promise.allSettled(take.map(readUpload))
-    setReading(false)
-    const good = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
-    setPhotos((p) => [...p, ...good].slice(0, MAX_PHOTOS))
-    const bad = take.filter((_, i) => results[i].status === 'rejected').map((f) => f.name)
-    if (bad.length) onError(`This browser can't read ${bad.join(', ')}. Try JPG, PNG or WebP.`)
+    // One at a time: a single 48 MP photo takes about 190 MB while it is being decoded.
+    const bad: string[] = []
+    for (const [i, file] of take.entries()) {
+      setReading(`Reading photo ${i + 1} of ${take.length}…`)
+      try {
+        const photo = await readUpload(file)
+        setPhotos((p) => [...p, photo])
+      } catch (e) {
+        console.warn(file.name, e)
+        bad.push(file.name)
+      }
+      await new Promise((r) => setTimeout(r)) // show the thumbnail, free the original
+    }
+    setReading('')
+    if (bad.length) onError(`Could not read ${bad.join(', ')}. ${bad.some((n) => /\.hei[cf]$/i.test(n)) ? 'This browser cannot open HEIC photos; save them as JPG first.' : 'Try JPG, PNG or WebP.'}`)
     setHint(images.length > take.length ? `Only ${MAX_PHOTOS} photos fit, so the rest were skipped` : '')
   }
 
   const pick = () => {
+    if (reading) return
     onHold(true)
     input.current!.click()
   }
   const confirm = () => {
+    if (reading) return
     if (photos.length < MIN_PHOTOS) return setHint(`Add ${MIN_PHOTOS - photos.length} more photo${MIN_PHOTOS - photos.length > 1 ? 's' : ''} to continue`)
     if (!location.trim()) return setHint('Enter a location name to continue')
     setHint('')
     onConfirm()
   }
 
-  const status = hint || (reading ? 'Reading photos…' : photos.length ? `${photos.length} of ${MIN_PHOTOS}–${MAX_PHOTOS} photos. Drag to reorder; the first is the hero.` : `Upload ${MIN_PHOTOS}-${MAX_PHOTOS} photos`)
+  const counted = photos.length ? `${photos.length} of ${MIN_PHOTOS}–${MAX_PHOTOS} photos. Drag to reorder; the first is the hero.` : `Upload ${MIN_PHOTOS}-${MAX_PHOTOS} photos`
+  const status = hint || reading || counted
 
   return (
     <form
+      // Only the keyboard's Enter or Done key gets here; no button submits the form.
       onSubmit={(e) => {
         e.preventDefault()
         confirm()
@@ -127,6 +144,7 @@ export function UploadOverlay({ photos, setPhotos, location, setLocation, onConf
                   index={i}
                   onRemove={() => {
                     forgetCutouts(p.id)
+                    onDiscard(p)
                     setPhotos((all) => all.filter((q) => q.id !== p.id))
                     setHint('')
                   }}
@@ -166,10 +184,12 @@ export function UploadOverlay({ photos, setPhotos, location, setLocation, onConf
         <input
           value={location}
           onChange={(e) => {
-            setLocation(e.target.value)
+            const typing = (e.nativeEvent as InputEvent).isComposing
+            setLocation(typing ? e.target.value : e.target.value.slice(0, MAX_LOCATION))
             setHint('')
           }}
-          maxLength={40}
+          // Not `maxLength`: with it, iOS Safari drops words typed on a pinyin keyboard.
+          onCompositionEnd={(e) => setLocation(e.currentTarget.value.slice(0, MAX_LOCATION))}
           placeholder="Location name"
           aria-label="Location name"
           autoComplete="off"
@@ -178,7 +198,7 @@ export function UploadOverlay({ photos, setPhotos, location, setLocation, onConf
         />
       </div>
       <div className="flex gap-3 max-md:flex-col md:gap-8">
-        <button type="submit" disabled={reading} className="btn-glass hairline h-11 flex-1 rounded-lg max-md:flex-none md:h-[50px]">
+        <button type="button" onClick={confirm} disabled={!!reading} className="btn-glass hairline h-11 flex-1 rounded-lg max-md:flex-none md:h-[50px]">
           Confirm
         </button>
         <button type="button" onClick={onClose} aria-label="Close upload panel" className="hairline bg-card h-11 rounded-lg transition-colors hover:bg-white/20 md:h-[50px] md:w-[50px]">
@@ -189,7 +209,7 @@ export function UploadOverlay({ photos, setPhotos, location, setLocation, onConf
       <input
         ref={input}
         type="file"
-        accept="image/*,.heic,.heif"
+        accept="image/*" // naming HEIC here would stop iOS from converting it to JPEG
         multiple
         hidden
         onChange={(e) => {

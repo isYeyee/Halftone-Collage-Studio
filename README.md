@@ -34,9 +34,11 @@ Cross-Origin-Embedder-Policy: require-corp
 
 They let the cutout model use several CPU threads. `public/_headers` already sets them on Cloudflare Pages and Netlify. On Vercel, add them in `vercel.json`.
 
-GitHub Pages cannot send headers, so there `public/sw.js`, a small service worker, adds them in the browser. This reloads the page once on a visitor's first visit. Where service workers are unavailable (some private windows), the app runs on one thread at a smaller input size: slower, and it can miss some shop signs.
+GitHub Pages cannot send headers, so there `public/sw.js`, a small service worker, adds them in the browser. This reloads the page once on a visitor's first visit. Where service workers are unavailable (some private windows), the app runs on one thread, which is slower.
 
 With these headers on, the browser blocks scripts and images from other sites unless they opt in. Keep that in mind before adding analytics or embeds.
+
+Phones and tablets always use one thread and a smaller model input to save memory, so they skip that reload. They are slower and can miss some shop signs. All memory limits are in `src/device.ts`.
 
 The first upload downloads about 48 MB (model and runtime), which the browser then caches.
 
@@ -44,6 +46,7 @@ The first upload downloads about 48 MB (model and runtime), which the browser th
 
 | Path | Purpose |
 | --- | --- |
+| `src/device.ts` | Photo, model and preview sizes for phones and computers |
 | `src/engine/cutout.ts` | Cutout provider interface. Pass another `CutoutProvider` to swap the model |
 | `src/engine/segment.ts` | Model output to scissor-cut shapes |
 | `src/engine/layout.ts` | Seeded collage layouts, scored against the Skill's composition rules |

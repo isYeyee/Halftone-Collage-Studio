@@ -3,6 +3,7 @@
  * The scans are opaque, so opacity is always applied here; together they may cover
  * at most 15 % of the collage.
  */
+import { PHONE } from '../device'
 import { clamp } from './geometry'
 import type { Box, Layout } from './types'
 
@@ -24,7 +25,8 @@ export interface WashAsset {
 export async function loadWash(url: string): Promise<WashAsset> {
   const res = await fetch(url)
   if (!res.ok) throw new Error(`Could not load ${url}`)
-  const bitmap = await createImageBitmap(await res.blob())
+  // The wash spans about the poster's width, so half the scan is enough on phones.
+  const bitmap = await createImageBitmap(await res.blob(), PHONE ? { resizeWidth: 1024, resizeQuality: 'high' } : {})
   const w = 256
   const h = Math.round((bitmap.height / bitmap.width) * w)
   const canvas = document.createElement('canvas')
@@ -33,6 +35,7 @@ export async function loadWash(url: string): Promise<WashAsset> {
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!
   ctx.drawImage(bitmap, 0, 0, w, h)
   const px = ctx.getImageData(0, 0, w, h).data
+  canvas.width = canvas.height = 0
   return { bitmap, w, h, alpha: new Uint8ClampedArray(w * h).map((_, i) => px[i * 4 + 3]) }
 }
 

@@ -103,6 +103,10 @@ Apply frosted glass styling (`backdrop-filter: blur(...)` + subtle hairline spec
 ### 5. Canvas & Real-Time Rendering Engine Spec
 
 - **Preview Container:** On desktop the left container (`#1B1B1B` at `65%`) always spans the full height of the Adjust panel: `1:1` at the reference size, taller than wide when the panel needs more height. On mobile it is always `1:1`. Switching Ratio never resizes the container; only the inner poster scales smoothly to fit inside it.
+- **Memory Budget (phones kill a tab at roughly 1 GB):** limits live in `src/device.ts`.
+    - Uploads are read one at a time and shrunk on arrival: longest edge `1024 px` on phones and tablets, `1400 px` on desktop.
+    - Cutouts run strictly one after another, masks one object at a time, on one thread on phones and tablets. The worker is ended after each `Confirm` to free its memory.
+    - On phones the preview canvas is at most `540 px` wide. Full-size export layers exist only during a download.
 - **Aspect Ratios & Resolutions (`144 PPI`):**
     - `9:16` (Default): `1080 × 1920 px` — Strict vertical margins: Top `160–360 px`, Bottom `440–480 px` (top noticeably smaller than bottom).
     - `2:3`: `1080 × 1620 px` — Collage more centered with balanced margins on all sides.

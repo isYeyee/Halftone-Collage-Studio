@@ -317,3 +317,9 @@ export function labelsToCutouts(seg: Int16Array, cats: Int16Array, scores: Float
   }
   return out
 }
+
+/** Stand-in for a photo that could not be segmented: the whole picture with a scissored top edge. */
+export function wholePhoto(seed: number): RawCutout[] {
+  const [w, h] = [64, 64]
+  return labelsToCutouts(new Int16Array(w * h).fill(-1), new Int16Array(0), new Float32Array(0), w, h, seed)
+}
