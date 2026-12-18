@@ -1,0 +1,146 @@
+@import 'tailwindcss';
+
+@font-face {
+  font-family: 'Inter';
+  font-weight: 300;
+  font-display: swap;
+  src: url('/assets/fonts/Inter/static/Inter_18pt-Light.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Inter';
+  font-weight: 500;
+  font-display: swap;
+  src: url('/assets/fonts/Inter/static/Inter_18pt-Medium.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Libre Franklin Black';
+  font-weight: 900;
+  font-display: block;
+  src: url('/assets/fonts/Libre_Franklin/static/LibreFranklin-Black.ttf') format('truetype');
+}
+
+@theme {
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --color-shell: rgb(53 53 53 / 0.65); /* top bar, main container */
+  --color-card: rgb(80 80 80 / 0.5); /* control cards, selected buttons */
+  --color-well: rgb(27 27 27 / 0.65); /* tracks, unselected buttons, canvas */
+  --color-glass: rgb(205 205 205 / 0.5); /* confirm and download buttons */
+  --breakpoint-md: 48rem;
+}
+
+/* Laptop-height windows: tighter spacing so the download row stays on screen. */
+@custom-variant short (@media (min-width: 48rem) and (max-height: 1015px));
+
+/* Hairline specular border: brightest along the top edge. */
+@utility hairline {
+  position: relative;
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.3), rgb(255 255 255 / 0.07) 45%, rgb(255 255 255 / 0.14));
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    pointer-events: none;
+  }
+}
+
+@layer base {
+  html {
+    background: #1b1b1b;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    font-family: var(--font-sans);
+    font-weight: 300;
+    font-size: 14px;
+    line-height: 1.2;
+    color: #fff;
+    min-height: 100dvh;
+    -webkit-font-smoothing: antialiased;
+  }
+  @media (min-width: 48rem) {
+    body {
+      font-size: 16px;
+    }
+  }
+  button:not(:disabled),
+  input[type='range'] {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* A fixed layer instead of background-attachment: fixed, which iOS Safari ignores. */
+  .page-bg {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background: #1b1b1b url('/assets/bg/phone.png') center / cover no-repeat;
+  }
+  @media (min-width: 48rem) {
+    .page-bg {
+      background-image: url('/assets/bg/desktop.png');
+    }
+  }
+
+  .shell {
+    background: var(--color-shell);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+  }
+  .btn-glass {
+    background: var(--color-glass);
+    transition: background-color 0.2s;
+  }
+  .btn-glass:hover:not(:disabled) {
+    background: rgb(205 205 205 / 0.64);
+  }
+  .btn-glass:active:not(:disabled) {
+    background: rgb(205 205 205 / 0.4);
+  }
+  .btn-glass:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  /* 1440 reference: 128 px side margins. The width also follows the window height so the whole page fits one screen. */
+  .page {
+    width: 100%;
+    padding-inline: 16px;
+  }
+  @media (min-width: 48rem) {
+    .page {
+      padding-inline: 0;
+      --fit: max(1184px, (100dvh - 351px) * 1.76);
+      width: min(100vw - 2 * clamp(24px, 24px + (100vw - 768px) * 0.1548, 128px), var(--fit), 1440px);
+    }
+  }
+  @media (min-width: 48rem) and (max-height: 1015px) {
+    .page {
+      --fit: max(960px, (100dvh - 207px) * 1.76);
+    }
+  }
+
+  .wave {
+    animation: wave 2.4s linear infinite;
+  }
+  @keyframes wave {
+    to {
+      transform: translateX(-50%);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .wave {
+      animation: none;
+    }
+    * {
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

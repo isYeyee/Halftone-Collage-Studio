@@ -1,0 +1,10 @@
+{
+  "name": "detr-panoptic-int8",
+  "version": 1,
+  "bytes": 44395695,
+  "parts": [
+    "detr-panoptic-int8.part0.bin",
+    "detr-panoptic-int8.part1.bin",
+    "detr-panoptic-int8.part2.bin"
+  ]
+}
